@@ -12,7 +12,15 @@ struct TrackFileDocument: FileDocument {
         UTType.supportedTrackTypes
     }
 
+    static var writableContentTypes: [UTType] {
+        [.gpx]
+    }
+
     var model: TrackDocumentModel
+
+    init() {
+        self.model = TrackDocumentModel(format: .gpx, fileName: "Untitled.gpx")
+    }
 
     init(model: TrackDocumentModel) {
         self.model = model
@@ -30,8 +38,31 @@ struct TrackFileDocument: FileDocument {
     }
 
     func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
-        // Viewer-only mode uses DocumentGroup(viewing:); writing will be implemented in the editing milestone.
-        throw CocoaError(.fileWriteNoPermission)
+        guard configuration.contentType.conforms(to: .gpx) else {
+            throw CocoaError(.fileWriteUnsupportedScheme)
+        }
+        let data = GPXWriter.serialize(model)
+        return FileWrapper(regularFileWithContents: data)
+    }
+}
+
+/// Dedicated GPX export document used for "Export GPX Copy…" (and converting FIT files to editable GPX).
+struct GPXExportDocument: FileDocument {
+    static var readableContentTypes: [UTType] { [.gpx] }
+    static var writableContentTypes: [UTType] { [.gpx] }
+
+    var data: Data
+
+    init(model: TrackDocumentModel) {
+        self.data = GPXWriter.serialize(model)
+    }
+
+    init(configuration: ReadConfiguration) throws {
+        self.data = configuration.file.regularFileContents ?? Data()
+    }
+
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: data)
     }
 }
 

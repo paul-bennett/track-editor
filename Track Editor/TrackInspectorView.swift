@@ -6,10 +6,18 @@
 import SwiftUI
 import TrackCore
 
+struct InspectedEditPoint {
+    let entry: EditablePointEntry
+    let totalPoints: Int
+    let spike: DetectedSpike?
+    let canDelete: Bool
+}
+
 struct TrackInspectorView: View {
     let model: TrackDocumentModel
     let stats: TrackStatistics
     let unitPreference: UnitPreference
+    var selectedEditPoint: InspectedEditPoint? = nil
 
     @Binding var visibleTrackIDs: Set<UUID>
     @Binding var visibleRouteIDs: Set<UUID>
@@ -21,6 +29,13 @@ struct TrackInspectorView: View {
     let onFocusRoute: (Route) -> Void
     let onFocusWaypoint: (Waypoint) -> Void
     let onFocusLap: (LapSummary) -> Void
+    var onZoomToSelectedPoint: (() -> Void)? = nil
+    var onDeleteSelectedPoint: (() -> Void)? = nil
+    var onSetRangeIn: (() -> Void)? = nil
+    var onSetRangeOut: (() -> Void)? = nil
+    var canSplitAtSelectedPoint: Bool = false
+    var onSplitAtSelectedPoint: (() -> Void)? = nil
+    var onCombineFiles: (() -> Void)? = nil
 
     private let statColumns = [
         GridItem(.flexible(), spacing: 10),
@@ -30,6 +45,11 @@ struct TrackInspectorView: View {
     var body: some View {
         List {
             headerSection
+
+            if let editPoint = selectedEditPoint {
+                selectedPointSection(editPoint)
+            }
+
             summarySection
 
             if !model.tracks.isEmpty {
@@ -94,6 +114,164 @@ struct TrackInspectorView: View {
             .compactMap { $0 }
             .filter { !$0.isEmpty && $0 != "Generic" }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    private func selectedPointSection(_ info: InspectedEditPoint) -> some View {
+        let entry = info.entry
+        let pt = entry.point
+
+        return Section {
+            if let spike = info.spike {
+                Label {
+                    Text(spike.reason)
+                        .font(.caption.weight(.semibold))
+                } icon: {
+                    Image(systemName: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                }
+                .foregroundStyle(.orange)
+            }
+
+            LabeledContent("Index", value: "#\(entry.flatIndex + 1) of \(info.totalPoints.formatted())")
+                .monospacedDigit()
+
+            if model.tracks.count > 1, model.tracks.indices.contains(entry.trackIndex) {
+                LabeledContent("Track", value: model.tracks[entry.trackIndex].displayName)
+            }
+
+            let totalSegments = model.tracks.reduce(0) { $0 + $1.segments.count }
+            if entry.segmentIndex > 0 || totalSegments > 1 {
+                if model.tracks.count > 1, model.tracks.indices.contains(entry.trackIndex) {
+                    let trackSegCount = max(1, model.tracks[entry.trackIndex].segments.count)
+                    LabeledContent("Segment", value: "\(entry.localSegmentIndex + 1) of \(trackSegCount)")
+                } else {
+                    LabeledContent("Segment", value: "\(entry.segmentIndex + 1)")
+                }
+            }
+
+            if let coord = pt.coordinate {
+                LabeledContent(
+                    "Coordinates",
+                    value: String(format: "%.5f, %.5f", coord.latitude, coord.longitude)
+                )
+                .monospacedDigit()
+            }
+
+            LabeledContent(
+                "Distance",
+                value: TrackFormatter.distance(entry.cumulativeDistanceMeters, units: unitPreference)
+            )
+            .monospacedDigit()
+
+            if let step = entry.stepDistanceFromPrevious {
+                LabeledContent(
+                    "Step Jump",
+                    value: TrackFormatter.distance(step, units: unitPreference)
+                )
+                .monospacedDigit()
+            }
+
+            if let speed = entry.impliedSpeedFromPrevious ?? pt.speed {
+                LabeledContent(
+                    "Speed",
+                    value: TrackFormatter.speed(speed, units: unitPreference)
+                )
+                .monospacedDigit()
+            }
+
+            if let ele = pt.elevation {
+                LabeledContent(
+                    "Elevation",
+                    value: TrackFormatter.elevation(ele, units: unitPreference)
+                )
+                .monospacedDigit()
+            }
+
+            if let time = pt.timestamp {
+                LabeledContent(
+                    "Time",
+                    value: time.formatted(date: .omitted, time: .standard)
+                )
+                .monospacedDigit()
+            }
+
+            if let hr = pt.heartRate {
+                LabeledContent("Heart Rate", value: "\(hr) bpm")
+                    .monospacedDigit()
+            }
+            if let cad = pt.cadence {
+                LabeledContent("Cadence", value: "\(cad) rpm")
+                    .monospacedDigit()
+            }
+            if let pwr = pt.power {
+                LabeledContent("Power", value: "\(pwr) W")
+                    .monospacedDigit()
+            }
+            if let temp = pt.temperature {
+                LabeledContent("Temp", value: TrackFormatter.temperature(temp, units: unitPreference))
+                    .monospacedDigit()
+            }
+
+            HStack(spacing: 6) {
+                if let onZoomToSelectedPoint, pt.coordinate != nil {
+                    Button {
+                        onZoomToSelectedPoint()
+                    } label: {
+                        Image(systemName: "scope")
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .help("Zoom to Selected Point")
+                }
+
+                if let onSetRangeIn {
+                    Button("In") {
+                        onSetRangeIn()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .help("Set Selection Start Here (I)")
+                }
+
+                if let onSetRangeOut {
+                    Button("Out") {
+                        onSetRangeOut()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .help("Set Selection End Here (O)")
+                }
+
+                Spacer()
+
+                if let onDeleteSelectedPoint {
+                    Button(role: .destructive) {
+                        onDeleteSelectedPoint()
+                    } label: {
+                        Label("Delete", systemImage: "trash")
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(.red)
+                    .controlSize(.small)
+                    .disabled(!info.canDelete)
+                }
+            }
+
+            if let onSplitAtSelectedPoint {
+                Button {
+                    onSplitAtSelectedPoint()
+                } label: {
+                    Label("Split File at Point #\(entry.flatIndex + 1)…", systemImage: "arrow.triangle.branch")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(!canSplitAtSelectedPoint)
+                .help("Split into Part 1 (ending here) and Part 2 (starting here)")
+            }
+        } header: {
+            Text("Selected Point")
+        }
     }
 
     private var summarySection: some View {
@@ -220,7 +398,7 @@ struct TrackInspectorView: View {
     }
 
     private var tracksSection: some View {
-        Section("Tracks (\(model.tracks.count))") {
+        Section {
             ForEach(model.tracks) { track in
                 let isVisible = visibleTrackIDs.contains(track.id)
                 HStack(spacing: 8) {
@@ -258,6 +436,21 @@ struct TrackInspectorView: View {
                     }
                     .buttonStyle(.plain)
                     .help("Zoom to Track")
+                }
+            }
+        } header: {
+            HStack {
+                Text("Tracks (\(model.tracks.count))")
+                Spacer()
+                if let onCombineFiles {
+                    Button {
+                        onCombineFiles()
+                    } label: {
+                        Label("Combine…", systemImage: "plus.rectangle.on.rectangle")
+                            .font(.caption2.weight(.medium))
+                    }
+                    .buttonStyle(.borderless)
+                    .help("Combine with Other GPX or FIT Files…")
                 }
             }
         }

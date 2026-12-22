@@ -311,6 +311,20 @@ public enum TelemetryMetric: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
+    public func rawValue(fromDisplayValue displayValue: Double, units: UnitPreference) -> Double {
+        switch self {
+        case .elevation:
+            return units.usesMetric() ? displayValue : (displayValue / 3.28084)
+        case .speed:
+            let si = units.usesMetric() ? (displayValue / 3.6) : (displayValue / 2.23693629)
+            return max(0.0, si)
+        case .heartRate, .cadence, .power:
+            return max(0.0, displayValue.rounded())
+        case .temperature:
+            return units.usesMetric() ? displayValue : ((displayValue - 32.0) * 5.0 / 9.0)
+        }
+    }
+
     public func formattedValue(_ raw: Double, units: UnitPreference) -> String {
         switch self {
         case .elevation: return TrackFormatter.elevation(raw, units: units)
@@ -320,6 +334,20 @@ public enum TelemetryMetric: String, CaseIterable, Identifiable, Sendable {
         case .power: return "\(Int(raw.rounded())) W"
         case .temperature: return TrackFormatter.temperature(raw, units: units)
         }
+    }
+
+    /// Returns the metric shifted by `step` (e.g., `+1` for next, `-1` for previous) within `available`,
+    /// wrapping around both ends. Returns `nil` when `available` is empty.
+    public static func cycled(
+        from current: TelemetryMetric,
+        in available: [TelemetryMetric],
+        by step: Int
+    ) -> TelemetryMetric? {
+        guard !available.isEmpty else { return nil }
+        let currentIndex = available.firstIndex(of: current) ?? 0
+        let count = available.count
+        let nextIndex = ((currentIndex + step) % count + count) % count
+        return available[nextIndex]
     }
 }
 

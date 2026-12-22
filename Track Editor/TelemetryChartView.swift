@@ -15,6 +15,8 @@ struct TelemetryChartView: View {
     @Binding var selectedMetric: TelemetryMetric
     @Binding var xAxis: TelemetryXAxis
     @Binding var scrubbedSample: TelemetrySample?
+    var onDropTrackFiles: (([TrackDocumentModel], TrackInsertPosition) -> Void)? = nil
+    var onDropError: ((String) -> Void)? = nil
 
     private var samples: [TelemetrySample] {
         TrackAnalytics.telemetrySeries(
@@ -49,6 +51,10 @@ struct TelemetryChartView: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .background(.regularMaterial)
+        .timelineFileDrop(
+            onDropModels: onDropTrackFiles,
+            onDropError: onDropError
+        )
     }
 
     // MARK: - Header Controls & Live Scrubber Readout
@@ -57,7 +63,7 @@ struct TelemetryChartView: View {
         HStack(spacing: 10) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
-                    ForEach(availableMetrics) { metric in
+                    ForEach(Array(availableMetrics.enumerated()), id: \.element.id) { index, metric in
                         Button {
                             selectedMetric = metric
                             scrubbedSample = nil
@@ -75,6 +81,7 @@ struct TelemetryChartView: View {
                                 .foregroundStyle(selectedMetric == metric ? accentColor : .primary)
                         }
                         .buttonStyle(.plain)
+                        .help("\(metric.displayName) (Press \(index + 1), or M / ⇧M to cycle metrics)")
                     }
                 }
             }
