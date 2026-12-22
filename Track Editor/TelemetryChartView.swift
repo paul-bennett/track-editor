@@ -37,6 +37,7 @@ struct TelemetryChartView: View {
         case .cadence: return .purple
         case .power: return .orange
         case .temperature: return .cyan
+        @unknown default: return .accentColor
         }
     }
 
@@ -246,6 +247,8 @@ struct TelemetryChartView: View {
             return TrackFormatter.distanceAxisValue(sample.xValue, units: unitPreference)
         case .time:
             return sample.xValue / 60.0 // minutes
+        @unknown default:
+            return sample.xValue
         }
     }
 
@@ -256,6 +259,8 @@ struct TelemetryChartView: View {
             return String(format: "%.1f %@", value, unit)
         case .time:
             return TrackFormatter.duration(value * 60.0)
+        @unknown default:
+            return String(format: "%.1f", value)
         }
     }
 

@@ -87,6 +87,10 @@ public struct QuickLookPreviewView: View {
         document.hasGPSData && reachability.isOnline && !preferOfflineVector
     }
 
+    private var pointCount: Int {
+        stats.pointCount > 0 ? stats.pointCount : document.waypoints.count
+    }
+
     public var body: some View {
         ZStack(alignment: .bottom) {
             if shouldShowInteractiveMap {
@@ -178,6 +182,13 @@ public struct QuickLookPreviewView: View {
                 statItem(icon: "clock", value: TrackFormatter.compactDuration(duration))
             }
 
+            if pointCount > 0 {
+                statItem(
+                    icon: "point.3.connected.trianglepath.dotted",
+                    value: pointCount == 1 ? "1 pt" : "\(pointCount.formatted()) pts"
+                )
+            }
+
             if !document.hasGPSData {
                 Text("Indoor / No GPS")
                     .font(.caption)
@@ -199,4 +210,26 @@ public struct QuickLookPreviewView: View {
                 .font(.caption.weight(.semibold).monospacedDigit())
         }
     }
+}
+
+#Preview("Quick Look Preview") {
+    let startDate = Date(timeIntervalSince1970: 1_700_000_000)
+    let samplePoints: [TrackPoint] = (0..<120).map { index in
+        let t = Double(index) / 119.0
+        let lat = 37.765 + t * 0.032 + sin(t * .pi * 3) * 0.004
+        let lon = -122.495 + t * 0.048 + cos(t * .pi * 2) * 0.005
+        let ele = 45.0 + sin(t * .pi) * 185.0
+        return TrackPoint(
+            coordinate: TrackCoordinate(latitude: lat, longitude: lon),
+            elevation: ele,
+            timestamp: startDate.addingTimeInterval(Double(index) * 15)
+        )
+    }
+    let sampleDocument = TrackDocumentModel(
+        format: .gpx,
+        fileName: "Morning_Loop.gpx",
+        tracks: [Track(name: "Morning Loop", segments: [TrackSegment(points: samplePoints)])]
+    )
+    QuickLookPreviewView(document: sampleDocument)
+        .frame(width: 720, height: 480)
 }
